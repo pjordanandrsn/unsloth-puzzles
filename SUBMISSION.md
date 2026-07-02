@@ -26,11 +26,13 @@ equivalence is the anchor): 20 steps complete, **peak 12.16 GB/rank**, loss 2.02
 
 - **License:** [Apache-2.0](LICENSE) (per the challenge spec).
 - **Public Kaggle notebooks (fully run):** *(URLs filled at publish time)*
-  - Task A — `<kaggle-url-task-a>`
-  - Task B (3B equivalence) — `<kaggle-url-task-b-3b>`
-  - Task B (8B) — `<kaggle-url-task-b-8b>`
-  - Task C — `<kaggle-url-task-c>`
-  - Task E — `<kaggle-url-task-e>`
+  - Task A — https://www.kaggle.com/code/pjordanandrsn/task-a-triton-nf4
+  - Task B (3B equivalence) — `<kaggle-url-task-b-3b>`  *(pending)*
+  - Task B (8B) — https://www.kaggle.com/code/pjordanandrsn/task-b-8b
+  - Task C — https://www.kaggle.com/code/pjordanandrsn/task-c
+  - Task E — https://www.kaggle.com/code/pjordanandrsn/notebook07f7c47c76
+    *(supplementary: the superseded bf16 run cited in PROVENANCE as the bit-identical divergence
+    reproduction — https://www.kaggle.com/code/pjordanandrsn/notebooke7c6683de1)*
 - **Supporting work:**
   - [`experts4bit-qlora`](https://github.com/pjordanandrsn/experts4bit-qlora) — 4-bit quantization +
     QLoRA for transformers-v5 **fused MoE experts** (the [bitsandbytes #1849](https://github.com/bitsandbytes-foundation/bitsandbytes/issues/1849)
