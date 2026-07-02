@@ -10,7 +10,7 @@ Tesla-T4 figures the rubric cares about were measured on Kaggle (T4 for A, C and
 |---|---|---|---|
 | **A** — fused Triton NF4 kernel | [`task_a_triton_nf4.ipynb`](task_a_triton_nf4.ipynb) | GPU **T4** | **1.20× vs Unsloth `fast_dequantize`, 1.23× vs bnb** (geomean; 1.11–1.71× by shape) |
 | **B** — FSDP2 + QLoRA on 2 GPUs | [`task_b_kaggle_2xT4.ipynb`](task_b_kaggle_2xT4.ipynb) | GPU **T4 ×2** | 1× vs 2× **MAX_ABS_LOSS_DIFF 0.028**, final loss 1.718 vs 1.724 (**0.35 %**) |
-| **C** — torch.compile QLoRA | [`task_c_torch_compile.ipynb`](task_c_torch_compile.ipynb) | GPU **T4** | **0 graph breaks, 6 unique graphs**; attention+MLP+norms+loss all compiled; parity 1.14e-2; compiled faster & leaner (A2000; T4 leg in notebook) |
+| **C** — torch.compile QLoRA | [`task_c_torch_compile.ipynb`](task_c_torch_compile.ipynb) | GPU **T4** | **flex-attention tier ran: 0 breaks, 7 graphs**, dynamic seq lengths; attention+MLP+norms+loss all compiled; parity 1.98e-2; leaner (5.43 vs 5.70 GB) |
 | **E** — memory-efficient backprop | [`task_e_kaggle_T4.ipynb`](task_e_kaggle_T4.ipynb) | GPU **T4** | rubric shape 4×4096×128256: naive **OOM**, chunked **3.34 GB**; Llama-1B loss-match **8.82e-6** (fp32); CE/MSE/GRPO grads allclose |
 
 Each notebook is **self-contained** (installs deps, writes the kernel/script inline — no external repo

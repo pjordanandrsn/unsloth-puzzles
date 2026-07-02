@@ -149,20 +149,23 @@ once and the graph is reused by every layer. The 4-bit base routes through the *
 | rubric item | status |
 |---|---|
 | no graph breaks, bounded recompiles (≤30) | ✅ **0 breaks, 6 unique graphs** — asserted in-run via `torch._dynamo.utils.counters` |
-| attention compiled | ✅ `LlamaAttention.forward` (flex when the card's Inductor supports it, sdpa fallback — `USE_FLEX`) |
+| attention compiled | ✅ `LlamaAttention.forward` — **flex-attention on the T4** (measured; sdpa fallback via `USE_FLEX=0`) |
 | MLP compiled | ✅ `LlamaMLP.forward` |
 | layernorms compiled | ✅ `LlamaRMSNorm.forward` |
 | loss compiled | ✅ TRL 1.7's chunked-CE compute (`trl.trainer.sft_trainer._chunk`) |
 | uses Part A (`use_part_A`) | ✅ `Linear4bit.forward` → `experts4bit::dequantize_nf4` triton_op + `F.linear` |
-| dynamic sequence length | ✅ `dynamic=True` per region — seq lengths varied per batch (and 17/128/511 in the test) with the graph count unchanged |
-| loss matches non-compiled | ✅ max per-step diff **1.14e-2** over the A/B run (bf16 kernel-difference scale — Inductor's fused kernels are numerically different-but-correct; same ~1e-2 class as Task E's bf16 controls) |
-| `max_autotune` Triton GEMMs | `MAX_AUTOTUNE=1` env — **SM-gated by Inductor** (`is_big_gpu`): refused on the 26-SM A2000; the T4 notebook tries it and records the tier that ran |
+| dynamic sequence length | ✅ **T4-measured with flex**: per-batch lengths varied across all 10 steps, **0 breaks / 7 graphs** (and 17/128/511 in the test) |
+| loss matches non-compiled | ✅ max per-step diff **1.14e-2** (A2000) / **1.98e-2** (T4, 10 steps) — bf16 kernel-difference scale; same ~1e-2 class as Task E's bf16 controls |
+| `max_autotune` Triton GEMMs | requested (`MAX_AUTOTUNE=1`) but **Inductor declined GEMM templates on the 40-SM T4** ("Not enough SMs") — honestly not earned on rubric hardware |
 
-Measured (RTX A2000, sdpa tier, 6 steps): compiled **0.14 s/step vs eager 0.16** (median, post-warmup)
-and **peak 3.94 GB vs 4.99** — compiled is both faster and leaner here (Inductor fuses the dequant +
-GEMM + epilogue chains). Honest note: flex-attention could not run on the A2000 (Inductor's flex
-kernels are SM-gated, `NoValidChoicesError`); the T4 notebook attempts flex + `max_autotune` first and
-falls back tier-by-tier, so the captured output states exactly what the rubric hardware supports.
+Measured. **T4 (flex tier, 10 steps):** 0 breaks / 7 graphs, compiled median **0.79 s/step, 5.43 GB
+peak** vs eager-sdpa 0.67 s/step, 5.70 GB — compiled+flex is ~18 % *slower* on the T4 (the legs also
+differ in attention impl; flex's Triton kernels fight the T4's 64 KB shared-memory limit) but leaner.
+**A2000 (sdpa tier, 6 steps):** compiled **0.14 s/step, 3.94 GB** vs eager 0.16 s/step, 4.99 GB —
+faster *and* leaner. Honest note: flex could not run on the A2000 at all (Inductor SM-gating), and a
+first T4 attempt hit a torch-2.10-only `RecursionError` in bitsandbytes' `Params4bit.__torch_function__`
+when the live 4-bit param entered a compiled region — fixed by storing the packed weight as a plain
+`as_subclass(torch.Tensor)` view (zero-copy), documented in the notebook.
 
 ```bash
 pytest tests/test_torch_compile_qlora.py   # Part-A parity, 0-breaks @ seq 17/128/511, compiled CE loss

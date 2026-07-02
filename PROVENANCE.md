@@ -67,7 +67,11 @@ by the 3B run).
 | graph breaks / unique graphs (attention+MLP+RMSNorm+CE-loss all compiled, dynamic seq) | **0 breaks, 6 graphs** (bar ≤30) | RTX A2000 | `torch_compile_qlora.py` (in-run asserts) + `tests/test_torch_compile_qlora.py` (3/3, seq 17/128/511) |
 | compiled vs eager loss parity (same Part-A patch both legs) | max per-step diff **1.14e-2** (bf16 kernel-difference scale) | RTX A2000 | `losses_compile_{compiled,eager}.json` A/B |
 | speed / memory | compiled **0.14 s/step, 3.94 GB peak** vs eager 0.16 s/step, 4.99 GB | RTX A2000 | same run |
-| flex-attention + `max_autotune` tier | SM-gated by Inductor on the A2000 (`NoValidChoicesError` / `is_big_gpu`); T4 tier pending the notebook run | — | `task_c_torch_compile.ipynb` (tiered fallback records what ran) |
+| **T4: flex-attention tier ran** (dynamic seq, all regions compiled) | **0 breaks, 7 unique graphs**, 10 steps | Tesla T4 | `task_c_torch_compile.ipynb` (outputs embedded; `TIER OK: flex + max_autotune`) |
+| T4 compiled-vs-eager parity | max **1.98e-2** (bf16 kernel-difference scale) | Tesla T4 | same (parity cell) |
+| T4 speed / memory | compiled+flex median 0.79 s/step, **5.43 GB** vs eager-sdpa 0.67 s/step, 5.70 GB — slower, leaner (legs differ in attn impl; honest) | Tesla T4 | same |
+| `max_autotune` GEMMs | requested; Inductor declined on 40 SMs ("Not enough SMs") — not earned on rubric HW | Tesla T4 | same |
+| torch-2.10 finding | live `Params4bit` (tensor subclass) in a compiled region → infinite `__torch_function__` recursion (2.11 unaffected); fixed via plain `as_subclass` view | Tesla T4 | notebook markdown + commit `834254a` |
 
 ## E) Memory-Efficient Backprop
 
@@ -94,26 +98,27 @@ comparison is 9.8e-06. fp32 isolates correctness; SGD because fp32+AdamW (~20 GB
 
 **OpenTimestamps anchor (self-attestation footer):**
 
-- **OTS proof timestamp for visible document:** `2026-07-02T13:57:20Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
-- **Disclosed pre-footer content hash:** `159931fea0da77ce233d9dd8e63a819460423bf7400b45a52ae1bb5395e99339` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
+- **OTS proof timestamp for visible document:** `2026-07-02T14:53:10Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
+- **Disclosed pre-footer content hash:** `75970221a6313cdf22f5d151afc1092be3b6fe5f690c3f4e860399a89fadd13f` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
 - **Prior disclosed pre-footer hashes (chain, newest first):**
+  - `2026-07-02T13:57:20Z` `159931fea0da77ce233d9dd8e63a819460423bf7400b45a52ae1bb5395e99339`
   - `2026-07-02T13:36:30Z` `aff34f5b92b6bf3059cf1877c479b62fd34f03335a57217a0c1bf5edba37498e`
   - `2026-07-02T12:21:08Z` `1701e8d2f826624bf0167ed6b7d1f11b99625d5848e2ffadca75551483399133`
   - `2026-07-02T11:24:12Z` `ee930b23bbb1c1d6583b888eaaca6673aa01f682b7b494b78ccec26db608d8b4`
-- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[:O##~:$?%.!%==&?]`
+- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[=O#=.++:%0~:~&!$]`
 - Drunken-bishop randomart (full disclosed pre-footer SHA-256, OpenSSH-style):
 
 ```
 +----[SHA256]-----+
-|     .oo+.=+     |
-|      .+o+oo     |
-|    . oo=++.     |
-|   . . ++=oo     |
-|    o .oS+...    |
-|     o.oE . .    |
-|    ... .o...= . |
-|    ..   ..+* =  |
-|    ..     .+B.  |
+|     .o o oooo.  |
+|      o=.....+ + |
+|      .+ o+.+ * .|
+|      . oo++oo o |
+|       .Soo+ ..  |
+|        ..... = .|
+|       . ... o O.|
+|        ..+ .E*..|
+|         +oo.oo. |
 +-----------------+
 ```
 
