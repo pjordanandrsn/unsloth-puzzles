@@ -2,6 +2,8 @@
 
 Two puzzles, both solved and **measured on the target hardware**. Developed on a single RTX A2000 12 GB;
 the Tesla-T4 figures the rubric cares about were measured on Kaggle (1× T4 for Task A, 2× T4 for Task B).
+Every number is stamped with its hardware, versions, date, and producing script in
+[`PROVENANCE.md`](PROVENANCE.md).
 
 ## Start here — two runnable notebooks
 
