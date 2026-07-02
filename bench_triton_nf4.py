@@ -4,9 +4,10 @@ For each shape: assert the kernel is bit-exact vs ``bitsandbytes.dequantize_4bit
 then time our kernel against bnb — and, if it imports cleanly, against Unsloth's ``fast_dequantize``
 (the exact rubric baseline). Prints per-shape median latency + speedup and a geomean.
 
-The rubric measures speedup vs Unsloth's ``fast_dequantize`` on a **Tesla T4**. Unsloth is a thin wrap
-over bnb (~1.05x), so ``ours/bnb`` is the portable number and ``ours/unsloth`` (when present) is the
-literal rubric figure. Run it on a T4:  python bench_triton_nf4.py
+The rubric measures speedup vs Unsloth's ``fast_dequantize`` on a **Tesla T4**. Measured there, Unsloth
+and bnb are near-parity (``unsloth µs ≈ bnb µs`` — an earlier ~1.05x guess didn't hold, hence measuring
+it), so ``ours/unsloth`` (when present) is the literal rubric figure and ``ours/bnb`` the portable
+stand-in. Run it on a T4:  python bench_triton_nf4.py
 """
 
 import torch
@@ -14,10 +15,11 @@ import bitsandbytes.functional as F
 from bitsandbytes.nn import Linear4bit
 from triton.testing import do_bench
 
-try:  # standalone repo (triton_nf4.py alongside) or Kaggle (fetched next to this file)
-    from triton_nf4 import your_dequantize_nf4
-except ImportError:  # if vendored inside a package
-    from experts4bit_qlora.triton_nf4 import your_dequantize_nf4
+# triton_nf4.py sits alongside this file (repo checkout, or Kaggle fetch via run_kaggle_triton.sh).
+# (A previous fallback imported experts4bit_qlora.triton_nf4, which doesn't exist — and couldn't as-is:
+# this kernel dequantizes the compress_statistics=True nested layout, while experts4bit quantizes with
+# compress_statistics=False. A single-level variant would be needed to actually share it.)
+from triton_nf4 import your_dequantize_nf4
 
 # Unsloth's fast_dequantize is the literal rubric baseline; optional (best-effort import, never fatal).
 _unsloth_fast = None
