@@ -27,7 +27,7 @@ equivalence is the anchor): 20 steps complete, **peak 12.16 GB/rank**, loss 2.02
 - **License:** [Apache-2.0](LICENSE) (per the challenge spec).
 - **Public Kaggle notebooks (fully run):** *(URLs filled at publish time)*
   - Task A — https://www.kaggle.com/code/pjordanandrsn/task-a-triton-nf4
-  - Task B (3B equivalence) — `<kaggle-url-task-b-3b>`  *(pending)*
+  - Task B (3B equivalence) — https://www.kaggle.com/code/pjordanandrsn/task-b-fsdp2-qlora-on-2-t4
   - Task B (8B) — https://www.kaggle.com/code/pjordanandrsn/task-b-8b
   - Task C — https://www.kaggle.com/code/pjordanandrsn/task-c
   - Task E — https://www.kaggle.com/code/pjordanandrsn/notebook07f7c47c76
