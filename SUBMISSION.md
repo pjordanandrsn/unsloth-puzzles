@@ -1,17 +1,17 @@
 # Unsloth Puzzles — submission
 
-Two puzzles, both solved and **measured on the target hardware**. Developed on a single RTX A2000 12 GB;
-the Tesla-T4 figures the rubric cares about were measured on Kaggle (1× T4 for Task A, 2× T4 for Task B).
-Every number is stamped with its hardware, versions, date, and producing script in
+Three puzzles (A, B, E), all solved and **measured on the target hardware**. Developed on a single
+RTX A2000 12 GB; the Tesla-T4 figures the rubric cares about were measured on Kaggle (T4 for A and E,
+2× T4 for B). Every number is stamped with its hardware, versions, date, and producing script in
 [`PROVENANCE.md`](PROVENANCE.md).
 
-## Start here — two runnable notebooks
+## Start here — three runnable notebooks
 
 | Task | Notebook | Runtime | Result (measured) |
 |---|---|---|---|
 | **A** — fused Triton NF4 kernel | [`task_a_triton_nf4.ipynb`](task_a_triton_nf4.ipynb) | GPU **T4** | **1.20× vs Unsloth `fast_dequantize`, 1.23× vs bnb** (geomean; 1.11–1.71× by shape) |
 | **B** — FSDP2 + QLoRA on 2 GPUs | [`task_b_kaggle_2xT4.ipynb`](task_b_kaggle_2xT4.ipynb) | GPU **T4 ×2** | 1× vs 2× **MAX_ABS_LOSS_DIFF 0.028**, final loss 1.718 vs 1.724 (**0.35 %**) |
-| **E** — memory-efficient backprop | [`memory_efficient_linear.py`](memory_efficient_linear.py) + tests | GPU (A2000/T4) | **80.8 % VRAM cut** (64K vocab); CE/MSE/GRPO grads allclose to naive; SmolLM2 loss-match 9.8e-6 |
+| **E** — memory-efficient backprop | [`task_e_kaggle_T4.ipynb`](task_e_kaggle_T4.ipynb) | GPU **T4** | rubric shape 4×4096×128256: naive **OOM**, chunked **3.34 GB**; Llama-1B loss-match **8.82e-6** (fp32); CE/MSE/GRPO grads allclose |
 
 Each notebook is **self-contained** (installs deps, writes the kernel/script inline — no external repo
 fetch) and ships with its **captured Kaggle outputs embedded**. Open in Kaggle, set the accelerator, Run

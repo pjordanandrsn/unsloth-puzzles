@@ -8,12 +8,14 @@ extrapolation unless labelled as one.
 | role | hardware | key versions |
 |---|---|---|
 | **Dev / A2000** (correctness, VRAM, CPU-viable) | RTX A2000 12 GB (Ampere, cc 8.6) | Python 3.11.2 · torch 2.11.0+cu128 · bitsandbytes 0.49.2 · transformers 5.12.1 · triton 3.6.0 · trl 1.7.0 · peft 0.19.1 · accelerate 1.14.0 · datasets 5.0.0 |
-| **Rubric / Kaggle** (Task A/B headline numbers) | Tesla T4 (Turing, cc 7.5) — 1× for A, 2× for B | torch 2.10.0+cu128 (Kaggle image) |
+| **Rubric / Kaggle** (Task A/B/E headline numbers) | Tesla T4 (Turing, cc 7.5) — Kaggle "GPU T4 ×2" machines; single-GPU workloads (A, E) run on GPU 0, Task B uses both | torch 2.10.0+cu128 (Kaggle image) |
 
-- **Date:** 2026-07-02
-- **Repo commit:** `ddd7671` (`unsloth-puzzles` @ main)
+- **Date:** 2026-07-02 (first stamp; re-stamped same day after the Task E T4 evidence landed — the
+  OTS footer below chains the prior disclosed hash)
+- **Repo:** `pjordanandrsn/unsloth-puzzles` @ main (code state per this file's commit)
 - T4/2×T4 figures were captured on Kaggle from the committed `run_kaggle*.sh` / notebooks and pasted
-  back verbatim; A2000 figures were produced here from the committed scripts/tests below.
+  back verbatim (T4 notebooks ship with those outputs embedded); A2000 figures were produced here from
+  the committed scripts/tests below.
 
 ## A) Triton NF4 kernel
 
@@ -46,12 +48,20 @@ Correctness anchor for the equivalence framing was also validated on the A2000: 
 
 | claim | value | HW | source |
 |---|---|---|---|
+| peak-mem at the rubric shape (bsz 4 × seq 4096 × vocab 128256; fp32 logits alone = 8.4 GB) | naive loss path **OOM** (> 16 GB); chunked(16) **3.34 GB** (3.31 GB in a 2nd session) | Tesla T4 | `task_e_kaggle_T4.ipynb` cell 1 (outputs embedded) |
+| Llama-3.2-1B 30-step training-loss match (fp32 + SGD, matched precision) | **MAX_ABS_LOSS_DIFF 8.82e-06**, mean 2.56e-06, peak 13.22 GB | Tesla T4 | `task_e_kaggle_T4.ipynb` cell 3 |
+| CE grad parity | grad_x 1.12e-08 · grad_W 3.73e-09 | Tesla T4 | `task_e_kaggle_T4.ipynb` cell 2 |
 | VRAM reduction (64K vocab, 4096 tok) | naive 3.31 → chunked **0.64 GB (80.8 %)** | RTX A2000 | `pytest tests/test_memory_efficient_linear.py::test_vram_reduction` |
 | CE / MSE / GRPO grads vs naive | `assert_close` ~4e-8 | RTX A2000 | `tests/test_memory_efficient_linear.py` (16/16) |
 | SmolLM2-135M 30-step training-loss match | **MAX_ABS_LOSS_DIFF 9.8e-6** | RTX A2000 | `python smoke_smollm2_ce.py` |
 | throughput (recompute cost) | naive 86.0k → chunked 57.8k/54.5k/46.8k tok/s (`n_chunks` 4/8/16) | RTX A2000 | `test_throughput_table` |
 
-Exact 4×4096×128256 peak-mem A/B + Llama-1B loss-match are the T4 items still to capture.
+**Why the loss-match is fp32 + SGD:** a first bf16 run measured MAX_ABS_LOSS_DIFF **1.77e-01** —
+reproduced bit-identically in a second bf16 session (deterministic), and diagnosed as pure-bf16
+trajectory divergence, not a gradient bug: controls (`diag_bf16_divergence.py`, A2000) show an
+identical-seed naive rerun diverges 0.0, while two *correct* chunk counts (4 vs 8) diverge from each
+other (2.0e-02) as much as chunked-vs-naive (1.7e-02), with step 1 bit-identical; in fp32 the same
+comparison is 9.8e-06. fp32 isolates correctness; SGD because fp32+AdamW (~20 GB) exceeds a 16 GB T4.
 
 ---
 
@@ -59,22 +69,24 @@ Exact 4×4096×128256 peak-mem A/B + Llama-1B loss-match are the T4 items still 
 
 **OpenTimestamps anchor (self-attestation footer):**
 
-- **OTS proof timestamp for visible document:** `2026-07-02T11:24:12Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
-- **Disclosed pre-footer content hash:** `ee930b23bbb1c1d6583b888eaaca6673aa01f682b7b494b78ccec26db608d8b4` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
-- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[??#~.@+~@@@:&:!0]`
+- **OTS proof timestamp for visible document:** `2026-07-02T12:21:08Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
+- **Disclosed pre-footer content hash:** `1701e8d2f826624bf0167ed6b7d1f11b99625d5848e2ffadca75551483399133` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
+- **Prior disclosed pre-footer hashes (chain, newest first):**
+  - `2026-07-02T11:24:12Z` `ee930b23bbb1c1d6583b888eaaca6673aa01f682b7b494b78ccec26db608d8b4`
+- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[:=.:?*!+$*+00+o@]`
 - Drunken-bishop randomart (full disclosed pre-footer SHA-256, OpenSSH-style):
 
 ```
 +----[SHA256]-----+
-|                 |
-|                 |
-|                 |
-|                 |
-|...   . S        |
-|=o.= = o         |
-|*.E.X * ..       |
-|+&o% B =o        |
-|&*&.B.  oo       |
+|       ...o..o=oo|
+|      .  . o.E...|
+|     +    o  o+ .|
+|. . o o   .o. . .|
+| + . +  S..+.+  .|
+|  B + + o.+ *. ..|
+| + = o . + . oo o|
+|  .     .  ... o |
+|            o..  |
 +-----------------+
 ```
 

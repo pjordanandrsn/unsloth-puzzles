@@ -147,13 +147,13 @@ never exist, and — crucially — **differentiates a black-box `transformation_
 
 | rubric item | status |
 |---|---|
-| ≥50 % VRAM reduction | ✅ **80.8 %** (naive 3.31 → chunked 0.64 GB, 64K-vocab; A2000). Exact 128K number on T4 |
+| ≥50 % VRAM reduction | ✅ **80.8 %** on A2000 (64K vocab); **rubric shape on T4: naive OOM (>16 GB), chunked 3.34 GB** — [`task_e_kaggle_T4.ipynb`](task_e_kaggle_T4.ipynb) |
 | keep the fp32 `.float()` upcast (else score 0) | ✅ upcast kept *inside* each chunk — one chunk's fp32 logits, never all |
 | CE works | ✅ loss + `grad_x`/`grad_W`/`grad_bias` `assert_close` to naive (~4e-8) |
 | other functions work | ✅ generic MSE and a GRPO surrogate, same Function, allclose |
 | no hardcoded gradients (else score 0) | ✅ recompute via `torch.autograd.grad` — CE→MSE→GRPO needs zero backward changes |
 | dynamic chunk sizes | ✅ `n_chunks` or explicit `chunk_size`; near-equal splits, uneven handled |
-| training-loss match | ✅ **SmolLM2-135M 30 steps, MAX_ABS_LOSS_DIFF 9.8e-6** (Llama-1B on T4 pending) |
+| training-loss match | ✅ SmolLM2 9.8e-6 (A2000); **Llama-3.2-1B on T4: 8.82e-6** (fp32+SGD, 30 steps — bf16 divergence diagnosed + documented in the notebook) |
 | GRPO memory-efficient linear (+4) | ✅ GRPO surrogate grads allclose vs naive |
 
 Plus a drop-in `chunked_lm_head_loss(hidden, lm_head_weight, labels, chunk_size=…)` (tie-safe: grads
