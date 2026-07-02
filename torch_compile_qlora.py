@@ -67,13 +67,19 @@ SEED = 3407
 # ---------------------------------------------------------------------------------------------------
 def _prep_linear4bit(m):
     qs = m.weight.quant_state
-    m._e4b = (qs.absmax, qs.state2.code, qs.state2.absmax, qs.code, qs.offset,
+    # Store the packed weight as a PLAIN flattened tensor view (`as_subclass` shares storage — no
+    # copy). The live parameter is a `Params4bit` tensor subclass whose `__torch_function__` hook
+    # infinitely recurses inside torch 2.10's compiled-graph runtime (RecursionError in
+    # bitsandbytes/nn/modules.py, observed on a Kaggle T4; torch 2.11 is fine) — so nothing that
+    # enters a compiled region may carry the subclass.
+    w_plain = m.weight.data.reshape(-1).as_subclass(torch.Tensor)
+    m._e4b = (w_plain, qs.absmax, qs.state2.code, qs.state2.absmax, qs.code, qs.offset,
               int(qs.shape[0]), int(qs.shape[1]), int(qs.blocksize * qs.state2.blocksize))
 
 
 def _patched_linear4bit_forward(self, x):
-    a, s2c, s2a, code, off, o, i, nested = self._e4b
-    w = _dequantize_nf4_op(self.weight.data.reshape(-1), a, s2c, s2a, code, off, o, i, nested, x.dtype)
+    w_packed, a, s2c, s2a, code, off, o, i, nested = self._e4b
+    w = _dequantize_nf4_op(w_packed, a, s2c, s2a, code, off, o, i, nested, x.dtype)
     return F.linear(x, w, self.bias)
 
 
