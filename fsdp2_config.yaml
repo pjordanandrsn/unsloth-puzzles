@@ -1,0 +1,20 @@
+# accelerate FSDP2 config for Task B (QLoRA SFT on 2 GPUs) — matches what run_kaggle.sh writes and
+# what the measured 2x T4 numbers used.
+#   accelerate launch --config_file fsdp2_config.yaml fsdp2_qlora_sft.py
+compute_environment: LOCAL_MACHINE
+distributed_type: FSDP
+mixed_precision: bf16          # bf16 (emulated but functional on a T4); avoids the fp16 GradScaler
+num_machines: 1
+num_processes: 2               # one rank per GPU
+rdzv_backend: static
+use_cpu: false
+fsdp_config:
+  fsdp_version: 2                                  # FSDP2 (fully_shard / DTensor)
+  fsdp_offload_params: true                        # parameter CPU offload
+  fsdp_activation_checkpointing: false             # SFTConfig already sets gradient_checkpointing=True
+  fsdp_auto_wrap_policy: TRANSFORMER_BASED_WRAP
+  fsdp_transformer_layer_cls_to_wrap: LlamaDecoderLayer
+  fsdp_reshard_after_forward: true                 # free full params after fwd (FULL_SHARD-equivalent)
+  fsdp_state_dict_type: SHARDED_STATE_DICT
+  fsdp_cpu_ram_efficient_loading: false            # each rank loads on its own GPU (bnb-4bit needs CUDA)
+  fsdp_use_orig_params: true                       # required for LoRA (mixed frozen/trainable params)

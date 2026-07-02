@@ -1,0 +1,11 @@
+# torch + triton are provided by the GPU environment (Kaggle/Colab); listed for completeness.
+torch
+triton
+bitsandbytes
+# Task B (FSDP2 + QLoRA SFT)
+accelerate
+peft
+trl
+datasets
+# tests
+pytest
