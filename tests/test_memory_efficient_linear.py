@@ -265,3 +265,30 @@ def test_throughput_table():
             chunked_lm_head_loss(Xr, W, labels, n_chunks=nc).backward()
         tc = bench(chunked)
         print(f"  chunked nc={nc:>2}   {n_total/tc/1e3:6.1f}k tok/s  ({tc*1e3:5.1f} ms)  {tc/tn:.2f}x")
+
+
+def test_all_ignored_chunk_stays_finite():
+    """A chunk consisting entirely of ignore_index tokens must not poison the loss with NaN.
+
+    Regression (found in v3 review, reverted in v5, re-fixed): fully padded rows -> one chunk is
+    all -100 -> CE(reduction="mean") over zero targets is 0/0 = NaN, and NaN * 0 poisoned the total
+    loss on BOTH the core path and chunked_lm_head_loss (grads happened to stay finite, so training
+    silently continued with a NaN loss curve). The torch.where gates in forward/backward fix it.
+    """
+    torch.manual_seed(7)
+    X = torch.randn(4, 8, 16, device=DEV)
+    linear = torch.nn.Linear(16, 32).to(DEV)
+    labels = torch.randint(0, 32, (4, 8), device=DEV)
+    labels[2:, :] = -100  # tokens 16..31 all ignored -> chunk 2 of 2 is entirely padding
+    naive = _naive(X, linear, labels, transformation_function)
+    chunked = _chunked(X, linear, labels, transformation_function, n_chunks=2)
+    assert torch.isfinite(chunked[0]), "chunked loss must be finite with an all-ignored chunk"
+    _assert_match(naive, chunked)
+
+    # and the drop-in wrapper (routes through the same Function)
+    h = torch.randn(4, 8, 16, device=DEV, requires_grad=True)
+    Wt = torch.nn.Parameter(torch.randn(32, 16, device=DEV))
+    lab2 = torch.randint(0, 32, (4, 8), device=DEV)
+    lab2[2:, :] = -100
+    l2 = chunked_lm_head_loss(h, Wt, lab2, n_chunks=2)
+    assert torch.isfinite(l2), "drop-in loss must be finite with an all-ignored chunk"

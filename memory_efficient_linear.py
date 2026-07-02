@@ -98,9 +98,16 @@ class MemoryEfficientLinear(torch.autograd.Function):
         loss = Xf.new_zeros((), dtype=torch.float32)
         with torch.no_grad():
             for a, b in bounds:
-                local = forward_function(Xf[a:b], linear, _slice(labels_f, a, b))
+                lb = _slice(labels_f, a, b)
+                local = forward_function(Xf[a:b], linear, lb)
                 if reduction == "mean":
-                    scale = _weight(_slice(labels_f, a, b), ignore_index) / W
+                    w = _weight(lb, ignore_index)
+                    # REGRESSION GUARD (do not simplify away): an all-ignored chunk makes a
+                    # mean-reducing ff return 0/0 = NaN, and NaN*0 still poisons the sum.
+                    # Gate it out sync-free (no .item()/branch on data). See
+                    # tests/test_memory_efficient_linear.py::test_all_ignored_chunk_stays_finite.
+                    local = torch.where(w > 0, local.float(), local.new_zeros((), dtype=torch.float32))
+                    scale = torch.where(w > 0, w / W, w.new_zeros(()))
                 else:  # "sum"
                     scale = 1.0
                 loss = loss + local.float() * scale
@@ -138,7 +145,14 @@ class MemoryEfficientLinear(torch.autograd.Function):
                 local = ff(xb, linear, lb)  # recompute — builds a LOCAL graph, no hardcoded derivative
             inputs = [xb] + ([weight] if want_w else []) + ([bias] if want_b else [])
             grads = torch.autograd.grad(local, inputs)  # differentiate the transformation itself
-            scale = (_weight(lb, ignore_index) / W if reduction == "mean" else 1.0) * dY
+            if reduction == "mean":
+                w = _weight(lb, ignore_index)
+                # Mirror the forward's all-ignored-chunk gate: grads of a NaN local are not
+                # guaranteed zero for every transformation, and NaN*0 = NaN would leak into gX/gW.
+                grads = [torch.where(w > 0, g, torch.zeros_like(g)) for g in grads]
+                scale = torch.where(w > 0, w / W, w.new_zeros(())) * dY
+            else:
+                scale = 1.0 * dY
             gi = 0
             gX[a:b] = grads[gi] * scale
             gi += 1
