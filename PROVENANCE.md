@@ -52,3 +52,33 @@ Correctness anchor for the equivalence framing was also validated on the A2000: 
 | throughput (recompute cost) | naive 86.0k → chunked 57.8k/54.5k/46.8k tok/s (`n_chunks` 4/8/16) | RTX A2000 | `test_throughput_table` |
 
 Exact 4×4096×128256 peak-mem A/B + Llama-1B loss-match are the T4 items still to capture.
+
+---
+
+<!-- ots-attestation-footer -->
+
+**OpenTimestamps anchor (self-attestation footer):**
+
+- **OTS proof timestamp for visible document:** `2026-07-02T11:24:12Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
+- **Disclosed pre-footer content hash:** `ee930b23bbb1c1d6583b888eaaca6673aa01f682b7b494b78ccec26db608d8b4` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
+- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[??#~.@+~@@@:&:!0]`
+- Drunken-bishop randomart (full disclosed pre-footer SHA-256, OpenSSH-style):
+
+```
++----[SHA256]-----+
+|                 |
+|                 |
+|                 |
+|                 |
+|...   . S        |
+|=o.= = o         |
+|*.E.X * ..       |
+|+&o% B =o        |
+|&*&.B.  oo       |
++-----------------+
+```
+
+- **Payload hash actually covered by the current `.ots`:** see `ots info PROVENANCE.md.ots`; by construction this is `SHA-256(this entire file including this footer)` and `ots verify PROVENANCE.md.ots PROVENANCE.md` succeeds against the on-disk bytes.
+- Anchor file: `PROVENANCE.md.ots`
+- Calendars: a.pool.opentimestamps.org, b.pool.opentimestamps.org, a.pool.eternitywall.com, ots.btc.catallaxy.com
+- **Provenance posture (load-bearing):** the **OTS proof timestamp** above is the legal anchoring time for the visible document — that is what the calendars witnessed. The **disclosed pre-footer content hash** is *not* anchored by the current `.ots` file; it is *disclosed inside* the OTS-anchored visible document as a human-readable historical record of what the file's bytes hashed to immediately before this footer was appended. A reviewer verifying the visible file runs `ots verify` against the on-disk bytes; a reviewer wanting to confirm the disclosed pre-footer hash recomputes `SHA-256` of the file with everything from `<!-- ots-attestation-footer -->` onward stripped. Both checks are independent; neither replaces the other.
