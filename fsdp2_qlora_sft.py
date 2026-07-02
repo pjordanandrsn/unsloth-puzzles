@@ -68,15 +68,18 @@ def build_model_and_tokenizer():
         # (1) pack the 4-bit weights inside a bf16/fp16 tensor so FSDP2 can shard them uniformly.
         bnb_4bit_quant_storage=DTYPE,
     )
+    # (2) bnb quantizes onto the CURRENT cuda device — pin it to this rank's GPU before loading so
+    # each rank's quantized copy lands on its own card (then FSDP2 shards the per-rank copy).
+    torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", "0")))
     model = AutoModelForCausalLM.from_pretrained(
         MODEL,
         quantization_config=bnb_config,
         dtype=DTYPE,
         attn_implementation="sdpa",
-        # (2) Load the quantized model onto THIS process's GPU (bnb-4bit needs CUDA): cuda:0 for the
-        # single-GPU reference; under `accelerate launch` each rank loads on its own GPU (LOCAL_RANK),
-        # then FSDP2 shards the per-rank copy. (No device_map => it stays on CPU and "trains" there.)
-        device_map={"": f"cuda:{os.environ.get('LOCAL_RANK', '0')}"},
+        # NO device_map — measured, this is load-bearing at 8B: with an explicit device_map the v5
+        # loader materializes ~the full bf16 checkpoint on the mapped GPU before quantization frees it
+        # (8B = 16 GB > a 14.6 GiB T4 -> OOM at load, observed). With no device_map the bnb path
+        # quantizes as tensors stream, so GPU peak ~= the quantized size (measured: 2.28 GB for 3B).
     )
     model.config.use_cache = False
     tok = AutoTokenizer.from_pretrained(MODEL)
