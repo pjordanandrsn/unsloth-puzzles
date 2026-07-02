@@ -5,8 +5,8 @@
 # per shape before timing), then times it vs bnb — and vs Unsloth's fast_dequantize if WITH_UNSLOTH=1
 # installs cleanly. Prints per-shape median latency + speedup + a geomean. Run on GPU T4 (Internet on).
 set -eo pipefail
-# Pin to an immutable commit SHA (not the branch) so raw.githubusercontent.com's ~5 min branch cache
-# can't serve a stale kernel/benchmark. Bump this SHA when either file changes.
+# ROOT intentionally tracks `main` (raw.githubusercontent.com caches branches ~5 min, so a just-pushed
+# change may take a few minutes to serve; pin a commit SHA here instead if you need immediacy).
 ROOT=https://raw.githubusercontent.com/pjordanandrsn/unsloth-puzzles/main
 
 pip install -q -U bitsandbytes

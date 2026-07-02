@@ -15,7 +15,9 @@ Tesla-T4 figures the rubric cares about were measured on Kaggle (T4 for A, C and
 
 Each notebook is **self-contained** (installs deps, writes the kernel/script inline — no external repo
 fetch) and ships with its **captured Kaggle outputs embedded**. Open in Kaggle, set the accelerator, Run
-All to reproduce.
+All to reproduce. Embedded logs in the repo notebooks are lightly condensed for readability
+(progress bars and repeated per-step lines elided, marked with `...`); the public Kaggle links
+above carry the unedited runs.
 
 Task B also scales to 8B — **measured**: [`task_b_8b_kaggle_2xT4.ipynb`](task_b_8b_kaggle_2xT4.ipynb)
 runs Llama-3.1-8B FSDP2-only on 2× T4 (no single-GPU reference — 8B won't fit one T4; the 3B
@@ -25,7 +27,7 @@ equivalence is the anchor): 20 steps complete, **peak 12.16 GB/rank**, loss 2.02
 ## Submission links
 
 - **License:** [Apache-2.0](LICENSE) (per the challenge spec).
-- **Public Kaggle notebooks (fully run):** *(URLs filled at publish time)*
+- **Public Kaggle notebooks (fully run):**
   - Task A — https://www.kaggle.com/code/pjordanandrsn/task-a-triton-nf4
   - Task B (3B equivalence) — https://www.kaggle.com/code/pjordanandrsn/task-b-fsdp2-qlora-on-2-t4
   - Task B (8B) — https://www.kaggle.com/code/pjordanandrsn/task-b-8b
@@ -59,8 +61,8 @@ single-GPU and 2× runs consume the same tokens per step, making the loss curves
 
 ## Reproduce & tests
 
-- `pytest tests/` → **22 passed** (7 Triton incl. `torch.compile fullgraph`, plus the wider suite).
-- Both notebooks Run-All on Kaggle; or use [`run_kaggle_triton.sh`](run_kaggle_triton.sh) (Task A, 1× T4)
+- `pytest tests/` → **26 passed** (7 Triton incl. `torch.compile fullgraph`, 16 memory-efficient-linear, 3 torch.compile-QLoRA).
+- All five notebooks Run-All on Kaggle; or use [`run_kaggle_triton.sh`](run_kaggle_triton.sh) (Task A, 1× T4)
   and [`run_kaggle.sh`](run_kaggle.sh) (Task B, 2× T4) as one-cell `curl | bash` runners.
 - Rubric-by-rubric detail and honest caveats: [`README.md`](README.md).
 

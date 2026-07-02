@@ -1,6 +1,6 @@
-# Unsloth Puzzles — Task A (Triton NF4) & Task B (FSDP2 + QLoRA)
+# Unsloth Puzzles — Tasks A (Triton NF4), B (FSDP2 + QLoRA), C (torch.compile), E (mem-efficient backprop)
 
-**Start here: [`SUBMISSION.md`](SUBMISSION.md)** — results at a glance + the two self-contained Run-All
+**Start here: [`SUBMISSION.md`](SUBMISSION.md)** — results at a glance + the five self-contained Run-All
 notebooks. This file is the rubric-by-rubric detail.
 
 Developed and verified on a single **RTX A2000 12 GB** (Ampere); the rubric's **Tesla T4** / **2× T4**

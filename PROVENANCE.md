@@ -17,6 +17,21 @@ extrapolation unless labelled as one.
   back verbatim (T4 notebooks ship with those outputs embedded); A2000 figures were produced here from
   the committed scripts/tests below.
 
+## Verifying this file's OTS stamp
+
+Two independent checks (the footer below explains the trust model):
+
+```bash
+ots verify PROVENANCE.md.ots -f PROVENANCE.md          # the anchored payload = this exact file
+# reproduce the disclosed pre-footer hash (pre-footer = bytes BEFORE the \n\n---\n\n<!-- ... --> separator):
+python3 -c "import hashlib; b=open('PROVENANCE.md','rb').read(); \
+print(hashlib.sha256(b.split(b'\n\n---\n\n<!-- ots-attestation-footer -->')[0]).hexdigest())"
+```
+
+The second command must print the footer's **disclosed pre-footer content hash**. (Stripping only from
+the HTML marker onward — without the `---` separator — yields a different hash; use the exact split
+above.)
+
 ## A) Triton NF4 kernel
 
 | claim | value | HW | source |
@@ -77,9 +92,9 @@ by the 3B run).
 
 | claim | value | HW | source |
 |---|---|---|---|
-| peak-mem at the rubric shape (bsz 4 × seq 4096 × vocab 128256; fp32 logits alone = 8.4 GB) | naive loss path **OOM** (> 16 GB); chunked(16) **3.34 GB** (3.31 GB in a 2nd session) | Tesla T4 | `task_e_kaggle_T4.ipynb` cell 1 (outputs embedded) |
-| Llama-3.2-1B 30-step training-loss match (fp32 + SGD, matched precision) | **MAX_ABS_LOSS_DIFF 8.82e-06**, mean 2.56e-06, peak 13.22 GB | Tesla T4 | `task_e_kaggle_T4.ipynb` cell 3 |
-| CE grad parity | grad_x 1.12e-08 · grad_W 3.73e-09 | Tesla T4 | `task_e_kaggle_T4.ipynb` cell 2 |
+| peak-mem at the rubric shape (bsz 4 × seq 4096 × vocab 128256; fp32 logits alone = 8.4 GB) | naive loss path **OOM** (> 16 GB); chunked(16) **3.34 GB** (3.31 GB in a 2nd session) | Tesla T4 | `task_e_kaggle_T4.ipynb` section 1, peak-memory A/B (outputs embedded) |
+| Llama-3.2-1B 30-step training-loss match (fp32 + SGD, matched precision) | **MAX_ABS_LOSS_DIFF 8.82e-06**, mean 2.56e-06, peak 13.22 GB | Tesla T4 | `task_e_kaggle_T4.ipynb` section 3, Llama loss-match |
+| CE grad parity | grad_x 1.12e-08 · grad_W 3.73e-09 | Tesla T4 | `task_e_kaggle_T4.ipynb` section 2, grad parity |
 | VRAM reduction (64K vocab, 4096 tok) | naive 3.31 → chunked **0.64 GB (80.8 %)** | RTX A2000 | `pytest tests/test_memory_efficient_linear.py::test_vram_reduction` |
 | CE / MSE / GRPO grads vs naive | `assert_close` ~4e-8 | RTX A2000 | `tests/test_memory_efficient_linear.py` (16/16) |
 | SmolLM2-135M 30-step training-loss match | **MAX_ABS_LOSS_DIFF 9.8e-6** | RTX A2000 | `python smoke_smollm2_ce.py` |
@@ -98,27 +113,28 @@ comparison is 9.8e-06. fp32 isolates correctness; SGD because fp32+AdamW (~20 GB
 
 **OpenTimestamps anchor (self-attestation footer):**
 
-- **OTS proof timestamp for visible document:** `2026-07-02T14:53:10Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
-- **Disclosed pre-footer content hash:** `75970221a6313cdf22f5d151afc1092be3b6fe5f690c3f4e860399a89fadd13f` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
+- **OTS proof timestamp for visible document:** `2026-07-02T16:02:37Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
+- **Disclosed pre-footer content hash:** `8232d83f62f6c516f41a85f5301a7dcd58af15c20431c3808d0a66449c4e0c56` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
 - **Prior disclosed pre-footer hashes (chain, newest first):**
+  - `2026-07-02T14:53:10Z` `75970221a6313cdf22f5d151afc1092be3b6fe5f690c3f4e860399a89fadd13f`
   - `2026-07-02T13:57:20Z` `159931fea0da77ce233d9dd8e63a819460423bf7400b45a52ae1bb5395e99339`
   - `2026-07-02T13:36:30Z` `aff34f5b92b6bf3059cf1877c479b62fd34f03335a57217a0c1bf5edba37498e`
   - `2026-07-02T12:21:08Z` `1701e8d2f826624bf0167ed6b7d1f11b99625d5848e2ffadca75551483399133`
   - `2026-07-02T11:24:12Z` `ee930b23bbb1c1d6583b888eaaca6673aa01f682b7b494b78ccec26db608d8b4`
-- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[=O#=.++:%0~:~&!$]`
+- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[*+~+!*~$0+$0&O:0]`
 - Drunken-bishop randomart (full disclosed pre-footer SHA-256, OpenSSH-style):
 
 ```
 +----[SHA256]-----+
-|     .o o oooo.  |
-|      o=.....+ + |
-|      .+ o+.+ * .|
-|      . oo++oo o |
-|       .Soo+ ..  |
-|        ..... = .|
-|       . ... o O.|
-|        ..+ .E*..|
-|         +oo.oo. |
+|.B+E  .==o=X+ .  |
+|. O   o=o++o+o . |
+| = . .+ ...   o  |
+| o. .o o     o   |
+|. + . + S   .    |
+|   + . =         |
+|  + o =          |
+| o o +           |
+|    .            |
 +-----------------+
 ```
 
