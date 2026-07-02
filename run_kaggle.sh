@@ -3,11 +3,14 @@
 #   !curl -sSL https://raw.githubusercontent.com/pjordanandrsn/unsloth-puzzles/main/run_kaggle.sh | bash
 # Installs deps, fetches the SFT script, writes a bf16 FSDP2 config, runs the single-GPU
 # reference + the 2x T4 FSDP2 job, and prints the two loss curves side by side (equivalence).
+#
+# 8B (FSDP2-only): an 8B 4-bit QLoRA load + train does not fit one 16 GB T4 for the single-GPU
+# reference leg, so run it FSDP2-only with the 3B equivalence (MAX_ABS_LOSS_DIFF 0.028) as the anchor:
+#   MODEL=NousResearch/Meta-Llama-3.1-8B SKIP_SINGLE=1 MAX_SEQ=512 bash run_kaggle.sh
 set -eo pipefail
-# Pin to an immutable commit SHA (not the branch) so raw.githubusercontent.com's ~5 min branch cache
-# can't serve a stale fsdp2_qlora_sft.py. Bump this SHA when the script changes.
 BASE=https://raw.githubusercontent.com/pjordanandrsn/unsloth-puzzles/main
 MAX_STEPS="${MAX_STEPS:-20}"
+SKIP_SINGLE="${SKIP_SINGLE:-0}"   # 1 => skip the single-GPU reference (e.g. 8B, which won't fit one T4)
 export MAX_SEQ="${MAX_SEQ:-512}"  # keep the demo tractable on a T4
 export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"  # reduce load-time fragmentation
 
@@ -34,20 +37,31 @@ fsdp_config:
   fsdp_use_orig_params: true
 YAML
 
-echo "########## 1) SINGLE-GPU REFERENCE (${MAX_STEPS} steps) ##########"
-MAX_STEPS="$MAX_STEPS" CUDA_VISIBLE_DEVICES=0 python fsdp2_qlora_sft.py --single
+rm -f losses_single.json losses_fsdp2.json
+if [ "$SKIP_SINGLE" != "1" ]; then
+  echo "########## 1) SINGLE-GPU REFERENCE (${MAX_STEPS} steps) ##########"
+  MAX_STEPS="$MAX_STEPS" CUDA_VISIBLE_DEVICES=0 python fsdp2_qlora_sft.py --single
+else
+  echo "########## 1) SINGLE-GPU REFERENCE — SKIPPED (SKIP_SINGLE=1; e.g. 8B won't fit one T4) ##########"
+fi
 
 echo "########## 2) 2x T4 FSDP2 + QLoRA (${MAX_STEPS} steps) ##########"
 MAX_STEPS="$MAX_STEPS" accelerate launch --config_file fsdp2_config.yaml fsdp2_qlora_sft.py
 
 echo "########## 3) LOSS EQUIVALENCE ##########"
 python - <<'PY'
-import json
-s = dict(json.load(open("losses_single.json")))
+import json, os
 f = dict(json.load(open("losses_fsdp2.json")))
-ks = sorted(set(s) & set(f))
-print("step   single    fsdp2")
-for k in ks:
-    print(f"{k:>4}   {s[k]:.4f}   {f[k]:.4f}")
-print("MAX_ABS_LOSS_DIFF =", round(max(abs(s[k] - f[k]) for k in ks), 4) if ks else "n/a")
+if not os.path.exists("losses_single.json"):
+    print("FSDP2-only run (no single-GPU reference — model too big for one T4).")
+    print("Correctness anchor: the 3B single-vs-2x equivalence (MAX_ABS_LOSS_DIFF 0.028). fsdp2 curve:")
+    for k in sorted(f):
+        print(f"{k:>4}   {f[k]:.4f}")
+else:
+    s = dict(json.load(open("losses_single.json")))
+    ks = sorted(set(s) & set(f))
+    print("step   single    fsdp2")
+    for k in ks:
+        print(f"{k:>4}   {s[k]:.4f}   {f[k]:.4f}")
+    print("MAX_ABS_LOSS_DIFF =", round(max(abs(s[k] - f[k]) for k in ks), 4) if ks else "n/a")
 PY

@@ -128,6 +128,14 @@ Training is in **bf16** (native on Ampere+, emulated but functional on a T4), an
 single-GPU leg: its `unscale_` kernel has no bf16 implementation and this bnb-4-bit + PEFT stack
 produces a bf16 gradient there.)
 
+**Scaling to 8B (FSDP2-only).** [`task_b_8b_kaggle_2xT4.ipynb`](task_b_8b_kaggle_2xT4.ipynb) runs the same
+recipe on **Llama-3.1-8B** across 2× T4. There is **no single-GPU reference leg** — an 8B 4-bit QLoRA
+load+train doesn't fit one 16 GB T4 (it OOM'd during load at ~14.6 GiB), so we don't fake one; the 3B
+single-vs-2× equivalence (`MAX_ABS_LOSS_DIFF` 0.028) stays the correctness anchor. The 8B run keeps the
+same discipline (`bnb_4bit_quant_storage=bf16`, no `device_map`, `grad_accum // world_size`) and reports
+peak GPU per rank + tokens/s + loss curve. Shell equivalent:
+`MODEL=NousResearch/Meta-Llama-3.1-8B SKIP_SINGLE=1 bash run_kaggle.sh`.
+
 ## E) Memory-Efficient Backprop — [`memory_efficient_linear.py`](memory_efficient_linear.py)
 
 The last-layer projection to a large vocab materializes the full `(bsz·seq, vocab)` logits — a VRAM

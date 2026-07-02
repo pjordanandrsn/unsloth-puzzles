@@ -132,16 +132,26 @@ def main():
         # (sharding, CPU offload, activation checkpointing, bf16 mixed precision) automatically.
     )
     trainer = SFTTrainer(model=model, train_dataset=dataset, processing_class=tok, args=args)
-    trainer.train()
+    torch.cuda.reset_peak_memory_stats()
+    train_out = trainer.train()
+
+    tag = "single" if single else "fsdp2"
+    # Peak GPU is per-rank (each rank prints its own — the number that decides whether it fits a T4).
+    rank = int(os.environ.get("RANK", "0"))
+    print(f"[{tag}] rank{rank} peak_gpu={torch.cuda.max_memory_allocated() / 1e9:.2f}GB")
 
     # Dump the loss curve (main rank) so single-GPU vs FSDP2 can be compared for equivalence.
     if trainer.accelerator.is_main_process:
         import json
 
-        tag = "single" if single else "fsdp2"
-        curve = [(h["step"], h["loss"]) for h in trainer.state.log_history if "loss" in h]
+        hist = trainer.state.log_history
+        curve = [(h["step"], h["loss"]) for h in hist if "loss" in h]
         json.dump(curve, open(f"losses_{tag}.json", "w"))
-        print(f"[{tag}] dtype={DTYPE} steps={MAX_STEPS} | loss curve ({len(curve)} pts) -> losses_{tag}.json")
+        rt = float(train_out.metrics.get("train_runtime", 0.0) or 0.0)
+        toks = max((float(h.get("num_tokens", 0) or 0) for h in hist), default=0.0)
+        tps = f"{toks / rt:.0f}" if rt else "n/a"
+        print(f"[{tag}] dtype={DTYPE} steps={MAX_STEPS} runtime={rt:.1f}s tokens/s={tps} "
+              f"| loss curve ({len(curve)} pts) -> losses_{tag}.json")
 
 
 if __name__ == "__main__":
