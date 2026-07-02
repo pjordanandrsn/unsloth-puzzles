@@ -17,9 +17,10 @@ Each notebook is **self-contained** (installs deps, writes the kernel/script inl
 fetch) and ships with its **captured Kaggle outputs embedded**. Open in Kaggle, set the accelerator, Run
 All to reproduce.
 
-Task B also scales to 8B: [`task_b_8b_kaggle_2xT4.ipynb`](task_b_8b_kaggle_2xT4.ipynb) runs Llama-3.1-8B
-FSDP2-only on 2× T4 (no single-GPU reference — 8B won't fit one T4; the 3B equivalence is the anchor).
-Run it on Kaggle to populate its outputs.
+Task B also scales to 8B — **measured**: [`task_b_8b_kaggle_2xT4.ipynb`](task_b_8b_kaggle_2xT4.ipynb)
+runs Llama-3.1-8B FSDP2-only on 2× T4 (no single-GPU reference — 8B won't fit one T4; the 3B
+equivalence is the anchor): 20 steps complete, **peak 12.16 GB/rank**, loss 2.02 → 1.15
+(`train_loss` 1.534), tokens/step identical to the 3B schedule. Outputs embedded.
 
 ## Task A — [`triton_nf4.py`](triton_nf4.py)
 

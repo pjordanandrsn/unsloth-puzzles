@@ -128,13 +128,17 @@ Training is in **bf16** (native on Ampere+, emulated but functional on a T4), an
 single-GPU leg: its `unscale_` kernel has no bf16 implementation and this bnb-4-bit + PEFT stack
 produces a bf16 gradient there.)
 
-**Scaling to 8B (FSDP2-only).** [`task_b_8b_kaggle_2xT4.ipynb`](task_b_8b_kaggle_2xT4.ipynb) runs the same
-recipe on **Llama-3.1-8B** across 2× T4. There is **no single-GPU reference leg** — an 8B 4-bit QLoRA
-load+train doesn't fit one 16 GB T4 (it OOM'd during load at ~14.6 GiB), so we don't fake one; the 3B
-single-vs-2× equivalence (`MAX_ABS_LOSS_DIFF` 0.028) stays the correctness anchor. The 8B run keeps the
-same discipline (`bnb_4bit_quant_storage=bf16`, no `device_map`, `grad_accum // world_size`) and reports
-peak GPU per rank + tokens/s + loss curve. Shell equivalent:
-`MODEL=NousResearch/Meta-Llama-3.1-8B SKIP_SINGLE=1 bash run_kaggle.sh`.
+**Scaling to 8B (FSDP2-only, measured).** [`task_b_8b_kaggle_2xT4.ipynb`](task_b_8b_kaggle_2xT4.ipynb)
+runs the same recipe on **Llama-3.1-8B** across 2× T4 — **20 steps complete, peak 12.16 GB per rank,
+loss 2.02 → 1.15 (`train_loss` 1.534), 16.2 s/step**, with `num_tokens`/step identical to the 3B
+schedule (the matched-global-batch discipline holds at 8B). There is **no single-GPU reference leg** —
+an 8B 4-bit QLoRA load+train doesn't fit one 16 GB T4, so we don't fake one; the 3B single-vs-2×
+equivalence (`MAX_ABS_LOSS_DIFF` 0.028) is the correctness anchor. Getting it to run surfaced three
+measured, documented issues (see the notebook markdown): the v5 loader's full-bf16 materialization
+under an explicit `device_map` (→ no `device_map` + `set_device`), the Kaggle image doing the same even
+without one (→ pin `transformers==5.12.1`), and torch 2.10 × 5.12.1 leaving FSDP2-offloaded root params
+on CPU (→ `offload_params: false` for 8B; the offload feature stays exercised by the 3B run). Shell
+equivalent: `MODEL=NousResearch/Meta-Llama-3.1-8B SKIP_SINGLE=1 bash run_kaggle.sh`.
 
 ## E) Memory-Efficient Backprop — [`memory_efficient_linear.py`](memory_efficient_linear.py)
 

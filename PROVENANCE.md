@@ -41,8 +41,24 @@ geomean clears the 1.15× bar mainly on the small-matrix win; large MLP shapes s
 
 Correctness anchor for the equivalence framing was also validated on the A2000: `--single` +
 `accelerate`/FSDP2 `num_processes=1` track step-for-step at matched batch (2.271==2.271, 2.532 vs 2.535).
-8B is FSDP2-only (`task_b_8b_kaggle_2xT4.ipynb`) — 8B 4-bit doesn't fit one T4 for a reference leg
-(OOM ~14.6 GiB); numbers pending a 2× T4 run.
+
+**8B (Llama-3.1-8B, FSDP2-only — no single-GPU reference leg is faked; 8B doesn't fit one T4):**
+
+| claim | value | HW | source |
+|---|---|---|---|
+| 8B FSDP2 + QLoRA completes 20 steps | loss 2.02 → 1.15, `train_loss` **1.534** | 2× Tesla T4 | `task_b_8b_kaggle_2xT4.ipynb` (outputs embedded) |
+| peak GPU per rank | **12.16 GB** on both ranks (14.56 GiB cards) | 2× Tesla T4 | same |
+| throughput | 354.4 s / 20 steps (16.2 s/step), 43 tokens/s | 2× Tesla T4 | same |
+| matched-batch discipline holds at 8B | `num_tokens`/step identical to the 3B schedule (802, 1527, 2099, …) | 2× Tesla T4 | same (`num_tokens` telemetry) |
+
+Getting the 8B to run surfaced three real, now-documented issues (notebook markdown has the full
+story, each measured): an explicit `device_map` makes the v5 loader materialize the full 16 GB bf16
+checkpoint on the mapped GPU (OOM) → load with no `device_map` + `set_device(LOCAL_RANK)`; Kaggle's
+image transformers does that even without a map → pin `transformers==5.12.1` (the version measured to
+stream: 3B load-peak 2.28 GB, 8B load completes at 7.58 GiB); and on Kaggle's torch 2.10 + 5.12.1,
+FSDP2 `offload_params` left root (lm_head) params on CPU at the first matmul → `offload_params: false`
+for the 8B (not needed for memory; validated loss-identical at 3B; the offload feature stays exercised
+by the 3B run).
 
 ## E) Memory-Efficient Backprop
 
@@ -69,24 +85,25 @@ comparison is 9.8e-06. fp32 isolates correctness; SGD because fp32+AdamW (~20 GB
 
 **OpenTimestamps anchor (self-attestation footer):**
 
-- **OTS proof timestamp for visible document:** `2026-07-02T12:21:08Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
-- **Disclosed pre-footer content hash:** `1701e8d2f826624bf0167ed6b7d1f11b99625d5848e2ffadca75551483399133` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
+- **OTS proof timestamp for visible document:** `2026-07-02T13:36:30Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
+- **Disclosed pre-footer content hash:** `aff34f5b92b6bf3059cf1877c479b62fd34f03335a57217a0c1bf5edba37498e` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
 - **Prior disclosed pre-footer hashes (chain, newest first):**
+  - `2026-07-02T12:21:08Z` `1701e8d2f826624bf0167ed6b7d1f11b99625d5848e2ffadca75551483399133`
   - `2026-07-02T11:24:12Z` `ee930b23bbb1c1d6583b888eaaca6673aa01f682b7b494b78ccec26db608d8b4`
-- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[:=.:?*!+$*+00+o@]`
+- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[%$$~o$O@#+@0@$~.]`
 - Drunken-bishop randomart (full disclosed pre-footer SHA-256, OpenSSH-style):
 
 ```
 +----[SHA256]-----+
-|       ...o..o=oo|
-|      .  . o.E...|
-|     +    o  o+ .|
-|. . o o   .o. . .|
-| + . +  S..+.+  .|
-|  B + + o.+ *. ..|
-| + = o . + . oo o|
-|  .     .  ... o |
-|            o..  |
+|           o.o . |
+|            * o.+|
+|           o o oB|
+|            .  ++|
+|        S    =oo+|
+|         .  o+=Xo|
+|          ..O X.B|
+|        .. o E O+|
+|        .o..+.+oo|
 +-----------------+
 ```
 
