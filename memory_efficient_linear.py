@@ -191,3 +191,46 @@ def grpo_transformation(batch, linear, aux):
     logp = torch.log_softmax(x, dim=-1)
     token_logp = logp.gather(-1, target_ids.view(-1, 1)).squeeze(-1)
     return -(token_logp * advantages.view(-1)).mean()
+
+
+# --------------------------------------------------------------------------------------------------
+# Drop-in LM-head cross-entropy (the common case) built on the generic Function above.
+# --------------------------------------------------------------------------------------------------
+class _WeightHolder:
+    """Duck-typed stand-in for an ``nn.Linear`` — exposes ``.weight``/``.bias`` so the Function can read
+    them and accumulate their ``.grad`` in-place, using the passed tensors directly (no copy) so grads
+    flow to a **tied** weight (e.g. ``lm_head.weight is embed_tokens.weight``) exactly once."""
+
+    def __init__(self, weight, bias=None):
+        self.weight = weight
+        self.bias = bias
+
+    def __call__(self, x):
+        return torch.nn.functional.linear(x, self.weight, self.bias)
+
+
+def _ce_loss(logits_fp32, labels, ignore_index, softcap):
+    if softcap is not None:  # Gemma-2-style logit soft-capping (off by default)
+        logits_fp32 = softcap * torch.tanh(logits_fp32 / softcap)
+    return torch.nn.functional.cross_entropy(
+        logits_fp32, labels, ignore_index=ignore_index, reduction="mean")
+
+
+def chunked_lm_head_loss(hidden, lm_head_weight, labels, bias=None, chunk_size=None, n_chunks=8,
+                         ignore_index=-100, softcap=None):
+    """Memory-efficient LM-head cross-entropy — a drop-in for ``F.cross_entropy(hidden @ W.T, labels)``.
+
+    ``hidden`` (…, hidden_dim), ``lm_head_weight`` (vocab, hidden_dim), ``labels`` (…) **already shifted
+    by the caller** (``labels[i]`` is the target for ``hidden[i]``). Never materializes the full
+    ``(tokens, vocab)`` logits; the ``.float()`` upcast happens inside each chunk. Grads flow to
+    ``hidden.grad`` and ``lm_head_weight.grad`` (accumulated once, tie-safe). ``ignore_index`` tokens
+    contribute 0 and are excluded from the mean's denominator.
+    """
+    holder = _WeightHolder(lm_head_weight, bias)
+
+    def ce(batch, linear, lab):
+        logits = linear(batch).float()  # up-project one chunk to vocab (fp32 upcast kept)
+        return _ce_loss(logits, lab, ignore_index, softcap)
+
+    return memory_efficient_linear(hidden, holder, labels, ce, n_chunks=n_chunks,
+                                   chunk_size=chunk_size, ignore_index=ignore_index)

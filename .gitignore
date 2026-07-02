@@ -14,3 +14,4 @@ loss_curves.png
 # misc
 .DS_Store
 *.log
+smoke_*.json
