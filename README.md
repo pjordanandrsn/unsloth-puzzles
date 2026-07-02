@@ -140,6 +140,37 @@ without one (→ pin `transformers==5.12.1`), and torch 2.10 × 5.12.1 leaving F
 on CPU (→ `offload_params: false` for 8B; the offload feature stays exercised by the 3B run). Shell
 equivalent: `MODEL=NousResearch/Meta-Llama-3.1-8B SKIP_SINGLE=1 bash run_kaggle.sh`.
 
+## C) torch.compile QLoRA, no graph breaks — [`torch_compile_qlora.py`](torch_compile_qlora.py)
+
+Regional, **class-level** compilation via patching (never `torch.compile(model)`): each region compiles
+once and the graph is reused by every layer. The 4-bit base routes through the **Task A triton_op**
+(`use_part_A`) so Dynamo sees one opaque op + a GEMM instead of tracing bitsandbytes.
+
+| rubric item | status |
+|---|---|
+| no graph breaks, bounded recompiles (≤30) | ✅ **0 breaks, 6 unique graphs** — asserted in-run via `torch._dynamo.utils.counters` |
+| attention compiled | ✅ `LlamaAttention.forward` (flex when the card's Inductor supports it, sdpa fallback — `USE_FLEX`) |
+| MLP compiled | ✅ `LlamaMLP.forward` |
+| layernorms compiled | ✅ `LlamaRMSNorm.forward` |
+| loss compiled | ✅ TRL 1.7's chunked-CE compute (`trl.trainer.sft_trainer._chunk`) |
+| uses Part A (`use_part_A`) | ✅ `Linear4bit.forward` → `experts4bit::dequantize_nf4` triton_op + `F.linear` |
+| dynamic sequence length | ✅ `dynamic=True` per region — seq lengths varied per batch (and 17/128/511 in the test) with the graph count unchanged |
+| loss matches non-compiled | ✅ max per-step diff **1.14e-2** over the A/B run (bf16 kernel-difference scale — Inductor's fused kernels are numerically different-but-correct; same ~1e-2 class as Task E's bf16 controls) |
+| `max_autotune` Triton GEMMs | `MAX_AUTOTUNE=1` env — **SM-gated by Inductor** (`is_big_gpu`): refused on the 26-SM A2000; the T4 notebook tries it and records the tier that ran |
+
+Measured (RTX A2000, sdpa tier, 6 steps): compiled **0.14 s/step vs eager 0.16** (median, post-warmup)
+and **peak 3.94 GB vs 4.99** — compiled is both faster and leaner here (Inductor fuses the dequant +
+GEMM + epilogue chains). Honest note: flex-attention could not run on the A2000 (Inductor's flex
+kernels are SM-gated, `NoValidChoicesError`); the T4 notebook attempts flex + `max_autotune` first and
+falls back tier-by-tier, so the captured output states exactly what the rubric hardware supports.
+
+```bash
+pytest tests/test_torch_compile_qlora.py   # Part-A parity, 0-breaks @ seq 17/128/511, compiled CE loss
+USE_FLEX=0 python torch_compile_qlora.py   # compiled leg; NO_COMPILE=1 for the eager A/B
+```
+
+**On a Kaggle T4:** [`task_c_torch_compile.ipynb`](task_c_torch_compile.ipynb) — Run All.
+
 ## E) Memory-Efficient Backprop — [`memory_efficient_linear.py`](memory_efficient_linear.py)
 
 The last-layer projection to a large vocab materializes the full `(bsz·seq, vocab)` logits — a VRAM

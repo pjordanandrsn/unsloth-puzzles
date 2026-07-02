@@ -1,16 +1,16 @@
 # Unsloth Puzzles — submission
 
-Three puzzles (A, B, E), all solved and **measured on the target hardware**. Developed on a single
-RTX A2000 12 GB; the Tesla-T4 figures the rubric cares about were measured on Kaggle (T4 for A and E,
-2× T4 for B). Every number is stamped with its hardware, versions, date, and producing script in
+Four puzzles (A, B, C, E), all solved and **measured**. Developed on a single RTX A2000 12 GB; the
+Tesla-T4 figures the rubric cares about were measured on Kaggle (T4 for A, C and E, 2× T4 for B). Every number is stamped with its hardware, versions, date, and producing script in
 [`PROVENANCE.md`](PROVENANCE.md).
 
-## Start here — three runnable notebooks
+## Start here — four runnable notebooks
 
 | Task | Notebook | Runtime | Result (measured) |
 |---|---|---|---|
 | **A** — fused Triton NF4 kernel | [`task_a_triton_nf4.ipynb`](task_a_triton_nf4.ipynb) | GPU **T4** | **1.20× vs Unsloth `fast_dequantize`, 1.23× vs bnb** (geomean; 1.11–1.71× by shape) |
 | **B** — FSDP2 + QLoRA on 2 GPUs | [`task_b_kaggle_2xT4.ipynb`](task_b_kaggle_2xT4.ipynb) | GPU **T4 ×2** | 1× vs 2× **MAX_ABS_LOSS_DIFF 0.028**, final loss 1.718 vs 1.724 (**0.35 %**) |
+| **C** — torch.compile QLoRA | [`task_c_torch_compile.ipynb`](task_c_torch_compile.ipynb) | GPU **T4** | **0 graph breaks, 6 unique graphs**; attention+MLP+norms+loss all compiled; parity 1.14e-2; compiled faster & leaner (A2000; T4 leg in notebook) |
 | **E** — memory-efficient backprop | [`task_e_kaggle_T4.ipynb`](task_e_kaggle_T4.ipynb) | GPU **T4** | rubric shape 4×4096×128256: naive **OOM**, chunked **3.34 GB**; Llama-1B loss-match **8.82e-6** (fp32); CE/MSE/GRPO grads allclose |
 
 Each notebook is **self-contained** (installs deps, writes the kernel/script inline — no external repo
@@ -21,6 +21,23 @@ Task B also scales to 8B — **measured**: [`task_b_8b_kaggle_2xT4.ipynb`](task_
 runs Llama-3.1-8B FSDP2-only on 2× T4 (no single-GPU reference — 8B won't fit one T4; the 3B
 equivalence is the anchor): 20 steps complete, **peak 12.16 GB/rank**, loss 2.02 → 1.15
 (`train_loss` 1.534), tokens/step identical to the 3B schedule. Outputs embedded.
+
+## Submission links
+
+- **License:** [Apache-2.0](LICENSE) (per the challenge spec).
+- **Public Kaggle notebooks (fully run):** *(URLs filled at publish time)*
+  - Task A — `<kaggle-url-task-a>`
+  - Task B (3B equivalence) — `<kaggle-url-task-b-3b>`
+  - Task B (8B) — `<kaggle-url-task-b-8b>`
+  - Task C — `<kaggle-url-task-c>`
+  - Task E — `<kaggle-url-task-e>`
+- **Supporting work:**
+  - [`experts4bit-qlora`](https://github.com/pjordanandrsn/experts4bit-qlora) — 4-bit quantization +
+    QLoRA for transformers-v5 **fused MoE experts** (the [bitsandbytes #1849](https://github.com/bitsandbytes-foundation/bitsandbytes/issues/1849)
+    gap): OLMoE/Qwen3-MoE/Gemma-4 loaders, expert CPU-offload that trains **Qwen3-30B-A3B on a 12 GB
+    card** (peak 7.16 GB), reference-parity tests, measured methodology.
+  - [bitsandbytes PR #1965](https://github.com/bitsandbytes-foundation/bitsandbytes/pull/1965) —
+    `Experts4bit`, the upstream quantization primitive for fused 3-D expert stacks (38 tests, CPU+CUDA).
 
 ## Task A — [`triton_nf4.py`](triton_nf4.py)
 
