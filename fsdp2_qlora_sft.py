@@ -36,10 +36,41 @@ import os
 import sys
 
 import torch
+import torch.nn.functional as F
 from datasets import load_dataset
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, set_seed
 from trl import SFTConfig, SFTTrainer
+
+# Task-A kernel reuse (opt-in via E4B_TASK_A_KERNEL=1; default OFF so the baseline Task B parity run
+# is byte-for-byte the stock-bitsandbytes path it was measured on). When on, the frozen 4-bit base's
+# dequantization routes through the Task-A Triton NF4 kernel instead of bitsandbytes' own — the same
+# splice the Task C compile path uses, adapted to be FSDP2-safe: the weight is read *live* from the
+# module at forward time (via ``your_dequantize_nf4``), so it works whatever FSDP2 has all-gathered
+# for that layer's forward, rather than caching a pre-shard view.
+USE_TASK_A_KERNEL = os.environ.get("E4B_TASK_A_KERNEL", "0") == "1"
+
+
+def patch_linear4bit_with_task_a_kernel(model):
+    """Route every ``bnb.nn.Linear4bit`` base projection through the Task-A Triton dequant + F.linear.
+
+    Class-level forward patch (so it survives FSDP2's module wrapping — the wrapped layer still calls
+    ``Linear4bit.forward`` on the gathered param). Reads ``self.weight`` live rather than pre-caching,
+    because FSDP2 flattens/shards/all-gathers the packed weight per step; the dequant must see the
+    param FSDP2 presents at *this* forward. Returns the count patched (0 => nothing to route, caller
+    should treat that as a failed splice, not a silent no-op)."""
+    from bitsandbytes.nn import Linear4bit
+
+    from triton_nf4 import your_dequantize_nf4
+
+    def _forward(self, x):
+        # your_dequantize_nf4 reads self.weight.data + self.weight.quant_state at call time (live).
+        w = your_dequantize_nf4(self).to(x.dtype)
+        return F.linear(x, w, self.bias)
+
+    n = sum(isinstance(m, Linear4bit) for m in model.modules())
+    Linear4bit.forward = _forward
+    return n
 
 # A 16-bit checkpoint (non-gated) — bitsandbytes quantizes it to NF4 on load *with* a shardable
 # quant_storage (below). A pre-quantized `...-bnb-4bit` model can't set quant_storage, so FSDP2
@@ -97,6 +128,11 @@ def build_model_and_tokenizer():
         target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
     )
     model = get_peft_model(model, lora)
+    if USE_TASK_A_KERNEL:
+        n = patch_linear4bit_with_task_a_kernel(model)
+        # Fail loud rather than silently claim the splice: a 0 here means no Linear4bit was routed.
+        assert n > 0, "E4B_TASK_A_KERNEL=1 but no bnb.nn.Linear4bit modules found to patch"
+        print(f"[task-a-kernel] routed {n} Linear4bit projections through the Triton NF4 dequant")
     return model, tok
 
 
@@ -138,7 +174,7 @@ def main():
     torch.cuda.reset_peak_memory_stats()
     train_out = trainer.train()
 
-    tag = "single" if single else "fsdp2"
+    tag = ("single" if single else "fsdp2") + ("_taskA" if USE_TASK_A_KERNEL else "")
     # Peak GPU is per-rank (each rank prints its own — the number that decides whether it fits a T4).
     rank = int(os.environ.get("RANK", "0"))
     print(f"[{tag}] rank{rank} peak_gpu={torch.cuda.max_memory_allocated() / 1e9:.2f}GB")
