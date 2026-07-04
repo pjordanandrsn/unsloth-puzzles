@@ -54,21 +54,49 @@ USE_TASK_A_KERNEL = os.environ.get("E4B_TASK_A_KERNEL", "0") == "1"
 def patch_linear4bit_with_task_a_kernel(model):
     """Route every ``bnb.nn.Linear4bit`` base projection through the Task-A Triton dequant + F.linear.
 
-    Class-level forward patch (so it survives FSDP2's module wrapping — the wrapped layer still calls
-    ``Linear4bit.forward`` on the gathered param). Reads ``self.weight`` live rather than pre-caching,
-    because FSDP2 flattens/shards/all-gathers the packed weight per step; the dequant must see the
-    param FSDP2 presents at *this* forward. Returns the count patched (0 => nothing to route, caller
-    should treat that as a failed splice, not a silent no-op)."""
+    FSDP2 flattens the packed weight into a plain ``Parameter`` and **strips bitsandbytes'
+    ``Params4bit`` subclass** — so ``self.weight.quant_state`` is gone by forward time (the naive
+    live splice ``AttributeError``s there). So we **cache the quant_state fields now**, at build /
+    pre-wrap — they are small, non-parameter tensors FSDP2 does not shard or move — and at forward
+    read only the **weight data** from whatever FSDP2 all-gathered (``use_orig_params`` restores the
+    original per-module shape). With ``bnb_4bit_quant_storage=bf16`` the packed nibbles live inside a
+    bf16 tensor, so a ``uint8`` view recovers the exact packed bytes the kernel expects. This mirrors
+    Task C's ``_prep_linear4bit`` caching, with the weight read live instead of cached (FSDP2 owns it).
+    Returns the count patched (0 => failed splice, caller must not silently claim the bonus)."""
     from bitsandbytes.nn import Linear4bit
 
-    from triton_nf4 import your_dequantize_nf4
+    from triton_nf4 import _dequantize_nf4_op
+
+    if _dequantize_nf4_op is None:  # older torch without torch.library.triton_op
+        raise RuntimeError("triton_op unavailable — cannot route the FSDP2 dequant through the Task-A kernel")
+
+    n = 0
+    for m in model.modules():
+        if isinstance(m, Linear4bit):
+            qs = m.weight.quant_state  # present now (pre-FSDP2-wrap); gone after the flatten/gather
+            m._e4b_qs = (qs.absmax, qs.state2.code, qs.state2.absmax, qs.code, qs.offset,
+                         int(qs.shape[0]), int(qs.shape[1]), int(qs.blocksize * qs.state2.blocksize))
+            n += 1
 
     def _forward(self, x):
-        # your_dequantize_nf4 reads self.weight.data + self.weight.quant_state at call time (live).
-        w = your_dequantize_nf4(self).to(x.dtype)
+        fields = getattr(self, "_e4b_qs", None)
+        if fields is None:
+            raise RuntimeError("Task-A forward reached a Linear4bit with no cached quant_state (patched too early?)")
+        absmax, s2c, s2a, code, off, o, i, nested = fields
+        packed = self.weight.data.reshape(-1)
+        if packed.dtype != torch.uint8:  # bnb_4bit_quant_storage=bf16/fp16 -> reinterpret as packed bytes
+            packed = packed.view(torch.uint8)
+        # FSDP2 (use_orig_params) restores the full per-module weight for the forward; its packed size
+        # must be out*in/2 bytes. Fail loud on any shard/padding leak instead of dequantizing garbage.
+        assert packed.numel() == o * i // 2, (
+            f"gathered packed weight is {packed.numel()} B, expected {o * i // 2} (o={o}, i={i}) — "
+            "FSDP2 gather/padding mismatch; refusing to dequantize garbage"
+        )
+        dev = packed.device
+        w = _dequantize_nf4_op(packed, absmax.to(dev), s2c.to(dev), s2a.to(dev), code.to(dev),
+                               off.to(dev), o, i, nested, x.dtype)
         return F.linear(x, w, self.bias)
 
-    n = sum(isinstance(m, Linear4bit) for m in model.modules())
     Linear4bit.forward = _forward
     return n
 
