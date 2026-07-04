@@ -1,6 +1,9 @@
 # Unsloth Puzzles — submission
 
-Four puzzles (A, B, C, E), all solved and **measured**. Developed on a single RTX A2000 12 GB; the
+Four puzzles (A, B, C, E), all solved and **measured**, plus **Task D** (help solve Unsloth issues)
+— filed artifacts in Unsloth's trackers, added post-submission (see the Task D section below). Also,
+post-submission, Task B now optionally **reuses the Task-A Triton kernel** for its 4-bit dequant, with
+a measured 2× T4 parity re-run (Task B section). Developed on a single RTX A2000 12 GB; the
 Tesla-T4 figures the rubric cares about were measured on Kaggle (T4 for A, C and E, 2× T4 for B). Every number is stamped with its hardware, versions, date, and producing script in
 [`PROVENANCE.md`](PROVENANCE.md).
 
@@ -58,6 +61,48 @@ A transformers-native `SFTTrainer` under an FSDP2 accelerate config. `bnb_4bit_q
 parameter CPU offload, activation checkpointing, bf16 mixed precision, and transformer-layer auto-wrap
 are all active. The global batch is held constant across launches (`grad_accum // world_size`) so the
 single-GPU and 2× runs consume the same tokens per step, making the loss curves directly comparable.
+
+**Kernel reuse (Task A → Task B) — added 2026-07-04, post-submission.** With `E4B_TASK_A_KERNEL=1`
+the FSDP2 script routes the frozen 4-bit base's dequantization through the **Task-A Triton NF4
+kernel** instead of bitsandbytes' own — the Task-A deliverable, reused inside the Task-B distributed
+run. FSDP2 flattens the packed weight into a plain parameter and strips bitsandbytes' `quant_state`,
+so the splice caches the quant_state pre-wrap and reads the gathered weight live. Re-measured on
+2× T4 ([`run_kaggle_taskB_kernel.sh`](run_kaggle_taskB_kernel.sh); notebook:
+[3-leg A/B](https://www.kaggle.com/code/pjordanandrsn/3-leg-a-b-runner)) — Llama-3.2-3B, 20 steps,
+matched global batch: **196 `Linear4bit` projections routed/rank**, `max |FSDP2-stock −
+FSDP2-kernel| = 0.0039` (the two dequant paths agree — same math), and `single-GPU vs FSDP2-kernel
+= 0.0281` — reproducing the exact stock single-vs-2× equivalence figure (§B in PROVENANCE), i.e. the
+kernel adds no divergence. Same 4.01 GB/rank peak. Default-off, so the baseline Task B result above
+is the untouched stock-bitsandbytes path.
+
+## Task D — Help solve Unsloth issues
+
+*(Section added 2026-07-04, post-submission; the underlying work was filed 2026-06-30–07-03 and is
+timestamped in Unsloth's own trackers at the links below.)*
+
+- **[unsloth-zoo#849](https://github.com/unslothai/unsloth-zoo/issues/849)** *(open)* — the MoE
+  `grouped_mm` backend silently trains on **transposed** expert weights whenever
+  `2*moe_intermediate == hidden_size` (square dims hide it), bf16 and bnb-4bit alike. Verification:
+  monkeypatching the transpose drops excess error vs the reference from **140.7× to exactly 1.0**.
+- **[unsloth-zoo#850](https://github.com/unslothai/unsloth-zoo/issues/850)** *(open)* —
+  `load_in_4bit` quantizes fused MoE experts for architectures whose forward routing doesn't cover
+  them: OLMoE loads clean, then crashes on the first forward when packed uint8 reaches transformers'
+  experts kernel.
+- **[unsloth-zoo#852](https://github.com/unslothai/unsloth-zoo/pull/852)** *(open PR)* — adds
+  `mask_out_tokens` to `train_on_responses_only` (fixes
+  [unsloth#6695](https://github.com/unslothai/unsloth/issues/6695)), verified against real Qwen3
+  tokenizer renders.
+- **[unsloth#6832](https://github.com/unslothai/unsloth/pull/6832)** *(open PR)* — Studio re-emits
+  the prefilled `<think>` opener on the safetensors stream (fixes
+  [unsloth#6815](https://github.com/unslothai/unsloth/issues/6815)); root-caused by rendering
+  Qwen3.6-35B-A3B's chat template and confirming it prefills `<think>` where older Qwen3 does not.
+- **[unsloth#4032](https://github.com/unslothai/unsloth/issues/4032)** *(closed)* — independent
+  falsification run against the shipped MoE-4bit fix (verification comment posted 2026-07-02); #849
+  and #850 are the two previously-unreported findings from that run. Methodology + repro scripts:
+  [`audits/unsloth-zoo-4032/`](https://github.com/pjordanandrsn/experts4bit-qlora/tree/main/audits/unsloth-zoo-4032).
+- *Declined [unsloth#6825](https://github.com/unslothai/unsloth/issues/6825) (ROCm recompilation
+  limit): the original reporter had already root-caused and hardware-verified a fix — taking it would
+  have added noise, not value.*
 
 ## Reproduce & tests
 

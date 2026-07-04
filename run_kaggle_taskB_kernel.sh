@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Task B kernel-reuse A/B for a Kaggle 2x T4 notebook cell:
-#   !curl -sSL https://raw.githubusercontent.com/pjordanandrsn/unsloth-puzzles/task-b-kernel-reuse/run_kaggle_taskB_kernel.sh | bash
+#   !curl -sSL https://raw.githubusercontent.com/pjordanandrsn/unsloth-puzzles/main/run_kaggle_taskB_kernel.sh | bash
 #
 # Three matched-global-batch legs on the SAME script, to substantiate the +3 kernel-reuse bonus:
 #   1) single-GPU reference           (stock bitsandbytes dequant)

@@ -75,6 +75,19 @@ FSDP2 `offload_params` left root (lm_head) params on CPU at the first matmul →
 for the 8B (not needed for memory; validated loss-identical at 3B; the offload feature stays exercised
 by the 3B run).
 
+**Kernel reuse (Task A → Task B), `E4B_TASK_A_KERNEL=1` — measured 2026-07-04:**
+
+| claim | value | HW | source |
+|---|---|---|---|
+| FSDP2 base dequant routed through the Task-A Triton kernel | **196 `Linear4bit` projections/rank** | 2× Tesla T4 | `run_kaggle_taskB_kernel.sh` → [3-leg A/B](https://www.kaggle.com/code/pjordanandrsn/3-leg-a-b-runner) |
+| per-step loss diff, FSDP2-stock vs FSDP2-kernel (same math, different dequant impl) | **max 0.0039** | 2× Tesla T4 | same |
+| per-step loss diff, single-GPU vs FSDP2-kernel | **max 0.0281** (= the stock single-vs-2× figure above; kernel adds no divergence) | 2× Tesla T4 | same |
+| peak GPU per rank, stock vs kernel | 4.01 GB both | 2× Tesla T4 | same |
+
+FSDP2 flattens the packed weight into a plain `Parameter` and strips bitsandbytes' `quant_state`, so
+the splice caches the quant_state pre-wrap and reads the gathered weight live (uint8 view of the bf16
+`quant_storage`). Default-off; the §B baseline above is the untouched stock path.
+
 ## C) torch.compile QLoRA (regional, zero graph breaks)
 
 | claim | value | HW | source |
@@ -113,28 +126,29 @@ comparison is 9.8e-06. fp32 isolates correctness; SGD because fp32+AdamW (~20 GB
 
 **OpenTimestamps anchor (self-attestation footer):**
 
-- **OTS proof timestamp for visible document:** `2026-07-02T16:02:37Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
-- **Disclosed pre-footer content hash:** `8232d83f62f6c516f41a85f5301a7dcd58af15c20431c3808d0a66449c4e0c56` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
+- **OTS proof timestamp for visible document:** `2026-07-04T06:27:28Z` (the moment the current `.ots` was submitted to the calendars; this is the legally operative timestamp for the visible file as published).
+- **Disclosed pre-footer content hash:** `b299c74ec36f536d8a2657d435f5aafba642d719ac65dbbe79fcc8089351fbd4` (the SHA-256 of the document *before* this footer was appended — disclosed inside the OTS-anchored visible document for human-readable historical reference; this hash is *not* the payload of the current `.ots` file).
 - **Prior disclosed pre-footer hashes (chain, newest first):**
+  - `2026-07-02T16:02:37Z` `8232d83f62f6c516f41a85f5301a7dcd58af15c20431c3808d0a66449c4e0c56`
   - `2026-07-02T14:53:10Z` `75970221a6313cdf22f5d151afc1092be3b6fe5f690c3f4e860399a89fadd13f`
   - `2026-07-02T13:57:20Z` `159931fea0da77ce233d9dd8e63a819460423bf7400b45a52ae1bb5395e99339`
   - `2026-07-02T13:36:30Z` `aff34f5b92b6bf3059cf1877c479b62fd34f03335a57217a0c1bf5edba37498e`
   - `2026-07-02T12:21:08Z` `1701e8d2f826624bf0167ed6b7d1f11b99625d5848e2ffadca75551483399133`
   - `2026-07-02T11:24:12Z` `ee930b23bbb1c1d6583b888eaaca6673aa01f682b7b494b78ccec26db608d8b4`
-- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[*+~+!*~$0+$0&O:0]`
+- integrity-attestor glyph (`core.fingerprint`, first 8 bytes of the disclosed pre-footer hash): `[@+##&=o?&~0$O~0!]`
 - Drunken-bishop randomart (full disclosed pre-footer SHA-256, OpenSSH-style):
 
 ```
 +----[SHA256]-----+
-|.B+E  .==o=X+ .  |
-|. O   o=o++o+o . |
-| = . .+ ...   o  |
-| o. .o o     o   |
-|. + . + S   .    |
-|   + . =         |
-|  + o =          |
-| o o +           |
-|    .            |
+|                o|
+|               .o|
+|            .o .o|
+|           ...*o |
+|      . S ...*o=E|
+|       B  .o=+* .|
+|      + *.+=.o.o |
+|       +.oBo.+..=|
+|        .=.o+++o=|
 +-----------------+
 ```
 
